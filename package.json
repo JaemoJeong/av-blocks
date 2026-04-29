@@ -1,0 +1,43 @@
+{
+  "name": "av-blocks",
+  "version": "0.1.0",
+  "description": "Copy-paste UI blocks for audio-visual model inspection. shadcn-style: no install, copy the component.",
+  "bin": {
+    "av-blocks": "./scripts/cli.mjs"
+  },
+  "scripts": {
+    "test": "node -e \"console.log('ok')\""
+  },
+  "files": [
+    "scripts",
+    "blocks",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "audio-visual",
+    "multimodal",
+    "clip",
+    "clap",
+    "evaluation",
+    "visualization",
+    "ml-ops",
+    "research-tools",
+    "shadcn",
+    "copy-paste",
+    "components",
+    "llp",
+    "ave",
+    "audioset",
+    "zero-shot"
+  ],
+  "author": "jaemojeong",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=16" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jaemojeong/av-blocks"
+  },
+  "homepage": "https://github.com/jaemojeong/av-blocks"
+}

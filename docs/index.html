@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>av-blocks — gallery</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #0a0a0e; color: #ddd; padding: 32px; max-width: 1200px; margin: 0 auto; }
+  h1 { color: #fff; margin: 0 0 8px; }
+  .sub { color: #888; margin-bottom: 32px; }
+  .block { margin-bottom: 48px; padding: 20px; background: #15151c; border: 1px solid #2a2a36; border-radius: 8px; }
+  h2 { color: #7eb8ff; margin: 0 0 8px; font-family: 'Consolas', monospace; }
+  .desc { color: #aaa; margin-bottom: 12px; font-size: 14px; }
+  .copy { background: #0a0a0e; padding: 8px 12px; border-radius: 4px; font-family: 'Consolas', monospace; font-size: 12px; color: #6ee7b7; margin-bottom: 16px; display: inline-block; border: 1px solid #2a2a36; }
+  iframe { width: 100%; border: 1px solid #2a2a36; border-radius: 6px; background: #0a0a0e; }
+</style>
+</head>
+<body>
+<h1>av-blocks</h1>
+<div class="sub">Copy-paste UI blocks for audio-visual model inspection. No npm. Each block is a single .html file.</div>
+
+<div class="block">
+  <h2>frame-strip-player</h2>
+  <div class="desc">Video + per-second frame strip with active/background coloring.</div>
+  <div class="copy">curl -O .../blocks/frame-strip-player/component.html</div>
+  <iframe src="../blocks/frame-strip-player/component.html" height="380"></iframe>
+</div>
+
+<div class="block">
+  <h2>per-class-table</h2>
+  <div class="desc">Sortable per-class metrics table with macro/micro avg footers + delta column.</div>
+  <div class="copy">curl -O .../blocks/per-class-table/component.html</div>
+  <iframe src="../blocks/per-class-table/component.html" height="320"></iframe>
+</div>
+
+<div class="block">
+  <h2>similarity-heatmap</h2>
+  <div class="desc">Per-(label × second) similarity grid with optional threshold highlight. Drop-in for CLAP/CLIP cosine.</div>
+  <div class="copy">curl -O .../blocks/similarity-heatmap/component.html</div>
+  <iframe src="../blocks/similarity-heatmap/component.html" height="220"></iframe>
+</div>
+
+<div class="block">
+  <h2>prediction-chips</h2>
+  <div class="desc">GT vs prediction badges. Color-coded hit / wrong / lower / miss.</div>
+  <div class="copy">curl -O .../blocks/prediction-chips/component.html</div>
+  <iframe src="../blocks/prediction-chips/component.html" height="180"></iframe>
+</div>
+
+<div class="block">
+  <h2>gt-modality-badges</h2>
+  <div class="desc">Compact V/A modality-separated GT chips for inline use.</div>
+  <div class="copy">curl -O .../blocks/gt-modality-badges/component.html</div>
+  <iframe src="../blocks/gt-modality-badges/component.html" height="100"></iframe>
+</div>
+
+</body>
+</html>

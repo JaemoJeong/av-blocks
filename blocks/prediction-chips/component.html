@@ -1,0 +1,107 @@
+<!--
+  av-block: prediction-chips
+  GT vs prediction badges. Renders predictions colored by hit/miss/wrong/lower vs GT.
+
+  Data schema:
+    {
+      title?: string,
+      gt: string[] | { audio?: string[], visual?: string[] },   // GT label(s)
+      predictions: [{
+        source: string,                       // e.g. "baseline", "merged", "audio"
+        items: [{
+          label: string,
+          score?: number,
+          start?: number, end?: number,
+          status?: "hit" | "wrong" | "lower" | "miss"   // optional override
+        }]
+      }],
+      gtCompareMode?: "any" | "all" | "exact"  // default "any" (label is hit if in any GT)
+    }
+-->
+<style>
+  .avb-pc { font-family: 'Consolas','Menlo',monospace; background: #1a1a22; color: #e0e0e0; padding: 14px 18px; border-radius: 8px; border: 1px solid #2a2a36; }
+  .avb-pc h3 { margin: 0 0 10px; font-size: 14px; color: #fff; font-weight: normal; }
+  .avb-pc .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 12px; }
+  .avb-pc .lbl { color: #888; min-width: 80px; }
+  .avb-pc .chip { padding: 3px 9px; border-radius: 4px; font-size: 11px; font-weight: bold; }
+  .avb-pc .gt-v   { background: #1a2a1a; color: #86efac; border: 1px solid #2a4a2a; }
+  .avb-pc .gt-a   { background: #1a1a3a; color: #93c5fd; border: 1px solid #2a2a5a; }
+  .avb-pc .gt     { background: #1e3a4a; color: #7dd3fc; border: 1px solid #2a5a7a; }
+  .avb-pc .hit    { background: #1a3a1a; color: #6ee7b7; border: 1px solid #2a5a2a; }
+  .avb-pc .wrong  { background: #3a1a1a; color: #fca5a5; border: 1px solid #5a2a2a; }
+  .avb-pc .lower  { background: #2a2a1a; color: #fde68a; border: 1px solid #4a4a1a; }
+  .avb-pc .miss   { background: #2a2a2a; color: #888; border: 1px solid #3a3a3a; }
+  .avb-pc .empty  { color: #555; font-style: italic; }
+</style>
+
+<div class="avb-pc" id="avb-pc-root"></div>
+
+<script>
+(function(){
+  function classify(label, gtLabels, mode) {
+    const ll = label.toLowerCase();
+    const gts = gtLabels.map(s => s.toLowerCase());
+    if (mode === 'exact') return gts[0] === ll ? 'hit' : 'wrong';
+    if (mode === 'all') return gts.every(g => g === ll) ? 'hit' : 'wrong';
+    // any (default)
+    return gts.some(g => g === ll || g.includes(ll) || ll.includes(g)) ? 'hit' : 'wrong';
+  }
+
+  function chip(text, cls) { return `<span class="chip ${cls}">${text}</span>`; }
+
+  function render(data, container) {
+    const mode = data.gtCompareMode || 'any';
+    const gtIsObj = typeof data.gt === 'object' && !Array.isArray(data.gt);
+    const gtAll = gtIsObj
+      ? [...(data.gt.audio || []), ...(data.gt.visual || [])]
+      : (data.gt || []);
+
+    const gtRow = gtIsObj
+      ? `<div class="row"><span class="lbl">GT:</span>${(data.gt.visual||[]).map(g=>chip(`V: ${g}`, 'gt-v')).join('')}${(data.gt.audio||[]).map(g=>chip(`A: ${g}`, 'gt-a')).join('')}</div>`
+      : `<div class="row"><span class="lbl">GT:</span>${gtAll.map(g=>chip(g,'gt')).join('') || '<span class="empty">none</span>'}</div>`;
+
+    const predRows = (data.predictions || []).map(p => {
+      const items = (p.items || []);
+      if (!items.length) return `<div class="row"><span class="lbl">${p.source}:</span>${chip('MISS', 'miss')}</div>`;
+      const chips = items.map(it => {
+        const cls = it.status || classify(it.label, gtAll, mode);
+        const range = (typeof it.start === 'number' && typeof it.end === 'number') ? ` [${it.start}–${it.end}]` : '';
+        const score = typeof it.score === 'number' ? ` ${it.score.toFixed(3)}` : '';
+        return chip(`${it.label}${range}${score}`, cls);
+      }).join('');
+      return `<div class="row"><span class="lbl">${p.source}:</span>${chips}</div>`;
+    }).join('');
+
+    container.innerHTML = `${data.title?`<h3>${data.title}</h3>`:''}${gtRow}${predRows}`;
+  }
+
+  window.avbPredictionChips = function(data, target) {
+    const el = typeof target === 'string' ? document.getElementById(target) : (target || document.getElementById('avb-pc-root'));
+    render(data, el);
+  };
+  if (typeof BLOCK_DATA !== 'undefined') window.avbPredictionChips(BLOCK_DATA);
+})();
+</script>
+
+<script>
+  // Example: 2 model predictions vs separate visual/audio GT
+  const BLOCK_DATA = {
+    title: "Video 49SBSn_Vbn8 — baseline vs merged",
+    gt: { visual: [], audio: ["Baby_cry_infant_cry"] },
+    predictions: [
+      {
+        source: "baseline",
+        items: [
+          { label: "baby_laughter", start: 2, end: 10, score: 0.611, status: "wrong" }
+        ]
+      },
+      {
+        source: "merged",
+        items: [
+          { label: "baby", start: 5, end: 10, score: 0.428, status: "lower" }
+        ]
+      }
+    ]
+  };
+  if (window.avbPredictionChips) window.avbPredictionChips(BLOCK_DATA);
+</script>

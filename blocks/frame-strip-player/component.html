@@ -1,0 +1,138 @@
+<!--
+  av-block: frame-strip-player
+  Video player + per-second frame strip with active/background coloring + GT/pred overlays.
+  Copy this file. Replace BLOCK_DATA at the bottom with your data. Done.
+
+  Data schema:
+    cases: [{
+      vid:        string                   // video id (used for frame paths)
+      videoUrl:   string                   // path to .mp4 (relative or absolute)
+      frameUrl:   (sec:number) => string   // function returning frame path for a given second
+      durationSec: number                  // total seconds (default 10)
+      meta:       { [k:string]: string }   // labels shown in header (e.g. {class: "cat"})
+      ranges:     [{ start, end, kind, label? }]  // colored intervals; kind: "active"|"bg"|"gt"|"pred"|"hit"|"miss"
+      perSecLabels: { [sec:number]: string }      // optional override for frame chip text
+    }]
+-->
+<style>
+  .avb-frame-player { font-family: 'Consolas', 'Menlo', monospace; background: #0f0f12; color: #e0e0e0; padding: 16px; border-radius: 8px; }
+  .avb-frame-player * { box-sizing: border-box; }
+  .avb-fp-case { background: #1a1a22; border: 1px solid #2a2a36; border-radius: 8px; margin-bottom: 24px; padding: 14px 18px; }
+  .avb-fp-head { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .avb-fp-vid { font-weight: bold; color: #7eb8ff; font-size: 15px; }
+  .avb-fp-tag { font-size: 11px; padding: 3px 8px; border-radius: 4px; background: #1e3a4a; color: #7dd3fc; border: 1px solid #2a5a7a; }
+  .avb-fp-body { display: grid; grid-template-columns: 320px 1fr; gap: 18px; align-items: start; }
+  .avb-fp-vidwrap video { width: 320px; border-radius: 4px; border: 1px solid #2a2a36; display: block; }
+  .avb-fp-vidnote { font-size: 10px; color: #666; margin-top: 4px; text-align: center; }
+  .avb-fp-strip { display: grid; gap: 4px; }
+  .avb-fp-frame { position: relative; }
+  .avb-fp-frame img { width: 100%; display: block; border-radius: 3px; border: 2px solid #333; }
+  .avb-fp-frame .lbl { position: absolute; top: 2px; left: 4px; font-size: 10px; padding: 1px 5px; border-radius: 2px; background: rgba(0,0,0,0.7); color: #fff; }
+  .avb-fp-frame.kind-active img, .avb-fp-frame.kind-hit img, .avb-fp-frame.kind-gt img { border-color: #2a5a2a; }
+  .avb-fp-frame.kind-bg img, .avb-fp-frame.kind-miss img { border-color: #5a2a2a; }
+  .avb-fp-frame.kind-pred img { border-color: #4a4a1a; }
+  .avb-fp-frame.kind-active .lbl, .avb-fp-frame.kind-hit .lbl, .avb-fp-frame.kind-gt .lbl { background: #2a5a2a; color: #6ee7b7; }
+  .avb-fp-frame.kind-bg .lbl, .avb-fp-frame.kind-miss .lbl { background: #5a2a2a; color: #fca5a5; }
+  .avb-fp-frame.kind-pred .lbl { background: #4a4a1a; color: #fde68a; }
+  .avb-fp-note { margin-top: 10px; font-size: 11px; color: #777; line-height: 1.5; }
+  .avb-fp-legend { font-size: 11px; color: #888; margin-bottom: 12px; }
+  .avb-fp-legend .chip { display: inline-block; padding: 2px 8px; margin-right: 4px; border-radius: 3px; font-weight: 600; }
+  .avb-fp-legend .chip.active { background: #1a3a1a; color: #6ee7b7; border: 1px solid #2a5a2a; }
+  .avb-fp-legend .chip.bg { background: #3a1a1a; color: #fca5a5; border: 1px solid #5a2a2a; }
+  .avb-fp-legend .chip.pred { background: #2a2a1a; color: #fde68a; border: 1px solid #4a4a1a; }
+</style>
+
+<div class="avb-frame-player" id="avb-frame-player-root">
+  <div class="avb-fp-legend">
+    <span class="chip active">active / hit / GT</span>
+    <span class="chip pred">pred-only</span>
+    <span class="chip bg">background / miss</span>
+  </div>
+  <div id="avb-fp-cases"></div>
+</div>
+
+<script>
+(function() {
+  function classifySec(sec, ranges) {
+    let cls = 'bg';
+    for (const r of (ranges || [])) {
+      if (sec >= r.start && sec < r.end) {
+        cls = r.kind;
+        break;  // first range wins
+      }
+    }
+    return cls;
+  }
+
+  function renderCase(c) {
+    const dur = c.durationSec || 10;
+    const meta = Object.entries(c.meta || {})
+      .map(([k, v]) => `<span class="avb-fp-tag">${k}: ${v}</span>`).join('');
+    const ranges = (c.ranges || [])
+      .map(r => `<span class="avb-fp-tag" style="background:#2a2a36; color:#aaa">${r.label || r.kind} [${r.start},${r.end})</span>`)
+      .join('');
+    const frames = [];
+    for (let t = 0; t < dur; t++) {
+      const cls = classifySec(t, c.ranges);
+      const text = (c.perSecLabels && c.perSecLabels[t]) || `${t}s`;
+      frames.push(`
+        <div class="avb-fp-frame kind-${cls}">
+          <img src="${c.frameUrl(t)}" alt="${c.vid} t=${t}s" loading="lazy">
+          <div class="lbl">${text}</div>
+        </div>`);
+    }
+    const colWidth = `repeat(${dur}, 1fr)`;
+    return `
+      <div class="avb-fp-case">
+        <div class="avb-fp-head">
+          <span class="avb-fp-vid">${c.vid}</span>
+          ${meta}
+          ${ranges}
+        </div>
+        <div class="avb-fp-body">
+          <div class="avb-fp-vidwrap">
+            <video controls preload="metadata" src="${c.videoUrl}"></video>
+            <div class="avb-fp-vidnote">▶ ${dur}s</div>
+          </div>
+          <div>
+            <div class="avb-fp-strip" style="grid-template-columns:${colWidth}">${frames.join('')}</div>
+            ${c.note ? `<div class="avb-fp-note">${c.note}</div>` : ''}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function render(cases) {
+    document.getElementById('avb-fp-cases').innerHTML = cases.map(renderCase).join('');
+  }
+
+  // Expose globally so external data scripts can call avbFramePlayer(data)
+  window.avbFramePlayer = render;
+
+  // If BLOCK_DATA is already defined (inline below), render immediately.
+  if (typeof BLOCK_DATA !== 'undefined') render(BLOCK_DATA);
+})();
+</script>
+
+<!--
+  Replace the example below with your data, or set window.BLOCK_DATA before this script,
+  or call avbFramePlayer(yourData) from another script.
+-->
+<script>
+  const BLOCK_DATA = [
+    {
+      vid: "example_video_id",
+      videoUrl: "videos/example.mp4",
+      frameUrl: (sec) => `frames/example/${sec}s.jpg`,
+      durationSec: 10,
+      meta: { class: "cat", split: "test" },
+      ranges: [
+        { start: 0, end: 2, kind: "bg",     label: "background" },
+        { start: 2, end: 5, kind: "active", label: "GT cat" },
+        { start: 5, end: 10, kind: "bg",    label: "background" }
+      ],
+      note: "Example: cat visible 2~5s. Replace with your real video/frames."
+    }
+  ];
+  if (window.avbFramePlayer) window.avbFramePlayer(BLOCK_DATA);
+</script>

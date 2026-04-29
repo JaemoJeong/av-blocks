@@ -1,0 +1,22 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: validate component.html files exist
+        run: |
+          for b in frame-strip-player per-class-table similarity-heatmap prediction-chips gt-modality-badges; do
+            test -f "blocks/$b/component.html" || (echo "missing $b/component.html" && exit 1)
+            test -f "blocks/$b/README.md" || (echo "missing $b/README.md" && exit 1)
+            echo "✓ $b"
+          done
+      - name: CLI list smoke test
+        run: node scripts/cli.mjs list

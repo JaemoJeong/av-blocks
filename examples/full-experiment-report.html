@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>av-blocks — full experiment report (all 5 blocks)</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #0a0a0e; color: #ddd; padding: 24px; max-width: 1200px; margin: 0 auto; }
+  h1 { color: #fff; margin: 0 0 4px; }
+  .sub { color: #888; margin-bottom: 24px; font-size: 13px; }
+  section { margin-bottom: 32px; }
+  h2 { color: #7eb8ff; font-size: 14px; font-family: 'Consolas', monospace; margin: 0 0 8px; }
+</style>
+</head>
+<body>
+
+<h1>Experiment report — composed from av-blocks</h1>
+<div class="sub">A real research report combining all 5 blocks. Each block is a standalone &lt;div&gt; you can mix in any layout.</div>
+
+<section>
+  <h2>1. Per-class metrics (sortable)</h2>
+  <div id="ex-table"></div>
+</section>
+
+<section>
+  <h2>2. Failure case inspection (video + frame strip)</h2>
+  <div id="ex-frames"></div>
+</section>
+
+<section>
+  <h2>3. Per-second similarity (raw cosine, multiple prompts)</h2>
+  <div id="ex-heatmap"></div>
+</section>
+
+<section>
+  <h2>4. Predictions vs GT (per case)</h2>
+  <div id="ex-chips"></div>
+</section>
+
+<section>
+  <h2>5. Inline GT badges</h2>
+  <div id="ex-badges"></div>
+</section>
+
+<!-- Load all 5 blocks -->
+<script>
+  // Helper: load a block's component.html into a script tag (avoiding iframe scope)
+  async function loadBlock(name) {
+    const html = await fetch(`../blocks/${name}/component.html`).then(r => r.text());
+    // Strip the example BLOCK_DATA scripts; keep only the main script
+    const cleaned = html.replace(/<script>\s*\/\/ Example[\s\S]*?<\/script>\s*$/, '');
+    const wrap = document.createElement('div');
+    wrap.innerHTML = cleaned;
+    document.body.appendChild(wrap);
+    // Manually execute scripts (innerHTML doesn't run them)
+    wrap.querySelectorAll('script').forEach(s => {
+      const ns = document.createElement('script');
+      ns.textContent = s.textContent;
+      document.head.appendChild(ns);
+    });
+  }
+
+  (async function init() {
+    await loadBlock('per-class-table');
+    await loadBlock('frame-strip-player');
+    await loadBlock('similarity-heatmap');
+    await loadBlock('prediction-chips');
+    await loadBlock('gt-modality-badges');
+
+    // Now use them with our experiment data
+    avbPerClassTable({
+      title: "AV2A baseline vs g1.0/a0.45 (per-class F_seg, sorted by ΔAV)",
+      labels: ["Speech","Cat","Dog","Helicopter","Cello","Banjo","Acoustic_guitar","Clapping"],
+      columns: [
+        { key: "A_base", label: "A_base" },
+        { key: "A_new",  label: "A_new"  },
+        { key: "V_base", label: "V_base" },
+        { key: "V_new",  label: "V_new"  },
+        { key: "AV_base",label: "AV_base"},
+        { key: "AV_new", label: "AV_new" }
+      ],
+      rows: {
+        "Speech":           { A_base: 42.7, A_new: 43.7, V_base: 5.7,  V_new: 5.7,  AV_base: 2.3,  AV_new: 1.5  },
+        "Cat":              { A_base: 32.7, A_new: 34.1, V_base: 77.3, V_new: 73.8, AV_base: 39.2, AV_new: 37.9 },
+        "Dog":              { A_base: 59.9, A_new: 62.2, V_base: 65.7, V_new: 67.7, AV_base: 54.2, AV_new: 53.6 },
+        "Helicopter":       { A_base: 79.9, A_new: 79.1, V_base: 76.5, V_new: 76.4, AV_base: 69.8, AV_new: 71.9 },
+        "Cello":            { A_base: 47.0, A_new: 46.6, V_base: 76.8, V_new: 76.1, AV_base: 39.2, AV_new: 45.3 },
+        "Banjo":            { A_base: 68.5, A_new: 72.5, V_base: 57.2, V_new: 55.7, AV_base: 31.8, AV_new: 33.3 },
+        "Acoustic_guitar":  { A_base: 33.8, A_new: 35.5, V_base: 66.4, V_new: 67.0, AV_base: 37.5, AV_new: 39.9 },
+        "Clapping":         { A_base: 43.6, A_new: 47.2, V_base: 40.0, V_new: 39.0, AV_base: 31.3, AV_new: 31.8 }
+      },
+      microAvg: { A_base: 44.3, A_new: 43.3, V_base: 50.4, V_new: 50.0, AV_base: 54.7, AV_new: 54.2 },
+      compare: { columnA: "AV_new", columnB: "AV_base", deltaLabel: "ΔAV" },
+      sortBy: "AV_new", sortDir: "desc", decimals: 1
+    }, "ex-table");
+
+    avbFramePlayer([{
+      vid: "0iaK9Evi2_U",
+      videoUrl: "../../AV2A_pristine/reports/ave_videos/0iaK9Evi2_U.mp4",
+      frameUrl: (sec) => `../../AV2A_pristine/reports/ave_frames/0iaK9Evi2_U/${sec}s.jpg`,
+      durationSec: 10,
+      meta: { dataset: "AVE", class: "cat" },
+      ranges: [
+        { start: 0, end: 3, kind: "bg",     label: "background" },
+        { start: 3, end: 7, kind: "active", label: "GT cat" },
+        { start: 7, end: 10, kind: "bg",    label: "background" }
+      ],
+      note: "AVE annotates only AV-aligned segments. Background secs may still show a cat (visible-but-silent)."
+    }]);
+
+    avbSimilarityHeatmap({
+      title: "CLAP raw cosine — 3 baby prompts × 10s (video 3sZMw6BdA1Y)",
+      labels: ["This is a sound of baby cry", "This is a sound of baby laughter", "This is a sound of baby"],
+      seconds: [0,1,2,3,4,5,6,7,8,9],
+      values: [
+        [0.430, 0.273, 0.293, 0.379, 0.580, 0.498, 0.470, 0.615, 0.587, 0.307],
+        [0.236, 0.327, 0.179, 0.187, 0.408, 0.411, 0.394, 0.371, 0.365, 0.099],
+        [0.333, 0.304, 0.279, 0.304, 0.566, 0.426, 0.404, 0.505, 0.454, 0.241]
+      ],
+      threshold: 0.5, colorScale: "mono", decimals: 3
+    }, "ex-heatmap");
+
+    avbPredictionChips({
+      title: "Video 49SBSn_Vbn8 — baseline vs merged",
+      gt: { visual: [], audio: ["Baby_cry_infant_cry"] },
+      predictions: [
+        { source: "baseline", items: [{ label: "baby_laughter", start: 2, end: 10, score: 0.611, status: "wrong" }] },
+        { source: "merged",   items: [{ label: "baby",          start: 5, end: 10, score: 0.428, status: "lower" }] }
+      ]
+    }, "ex-chips");
+
+    avbGtModalityBadges({
+      visual: { "Speech": [[0,2],[3,4]] },
+      audio:  { "Baby_cry_infant_cry": [[0,10]], "Speech": [[0,2],[3,4]] }
+    }, "ex-badges");
+  })();
+</script>
+
+</body>
+</html>

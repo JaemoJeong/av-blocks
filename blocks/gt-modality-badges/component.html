@@ -1,0 +1,73 @@
+<!--
+  av-block: gt-modality-badges
+  Compact V/A modality-separated GT badges. Useful inline in tables, video lists, dashboards.
+
+  Data schema:
+    {
+      visual?: string[]   | { [label: string]: [number, number][] },  // labels or {label: [(start,end)]}
+      audio?:  string[]   | { [label: string]: [number, number][] },
+      compact?: boolean   // hide intervals if true
+    }
+-->
+<style>
+  .avb-gtm { display: inline-flex; gap: 4px; flex-wrap: wrap; font-family: 'Consolas','Menlo',monospace; font-size: 11px; }
+  .avb-gtm .b { padding: 2px 7px; border-radius: 3px; font-weight: 600; line-height: 1.4; }
+  .avb-gtm .v  { background: #1a2a1a; color: #86efac; border: 1px solid #2a4a2a; }
+  .avb-gtm .a  { background: #1a1a3a; color: #93c5fd; border: 1px solid #2a2a5a; }
+  .avb-gtm .av { background: #2a2a3a; color: #cdb4ff; border: 1px solid #3a3a4a; }  /* both */
+  .avb-gtm .empty { color: #555; font-style: italic; }
+  .avb-gtm .iv { color: #777; font-weight: 400; font-size: 10px; margin-left: 3px; }
+</style>
+
+<script>
+(function(){
+  function fmtIntervals(intervals) {
+    if (!intervals || !intervals.length) return '';
+    return intervals.map(([s,e]) => `${s}-${e}`).join(',');
+  }
+
+  function normalize(input) {
+    // Accepts string[] or {label: intervals} → unified {label: intervals?}
+    if (!input) return {};
+    if (Array.isArray(input)) return Object.fromEntries(input.map(L => [L, null]));
+    return input;
+  }
+
+  window.avbGtModalityBadges = function(data, target) {
+    const v = normalize(data.visual);
+    const a = normalize(data.audio);
+    const allLabels = new Set([...Object.keys(v), ...Object.keys(a)]);
+    const compact = !!data.compact;
+
+    const badges = [];
+    for (const L of allLabels) {
+      const inV = L in v, inA = L in a;
+      const cls = (inV && inA) ? 'av' : (inV ? 'v' : 'a');
+      const prefix = (inV && inA) ? 'AV' : (inV ? 'V' : 'A');
+      const ivl = compact ? '' : fmtIntervals(inV ? v[L] : a[L]);
+      badges.push(`<span class="b ${cls}">${prefix}: ${L}${ivl?`<span class="iv">[${ivl}]</span>`:''}</span>`);
+    }
+    if (!badges.length) badges.push(`<span class="empty">no GT</span>`);
+
+    const el = typeof target === 'string' ? document.getElementById(target) : (target || document.getElementById('avb-gtm-root'));
+    el.innerHTML = `<div class="avb-gtm">${badges.join('')}</div>`;
+  };
+
+  if (typeof BLOCK_DATA !== 'undefined') {
+    document.body.insertAdjacentHTML('beforeend', '<div id="avb-gtm-root"></div>');
+    window.avbGtModalityBadges(BLOCK_DATA);
+  }
+})();
+</script>
+
+<script>
+  // Example:
+  const BLOCK_DATA = {
+    visual: { "Speech": [[0,2],[3,4]] },
+    audio:  { "Baby_cry_infant_cry": [[0,10]], "Speech": [[0,2],[3,4]] }
+  };
+  if (window.avbGtModalityBadges) {
+    document.body.insertAdjacentHTML('beforeend', '<div id="avb-gtm-root2"></div>');
+    window.avbGtModalityBadges(BLOCK_DATA, 'avb-gtm-root2');
+  }
+</script>

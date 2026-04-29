@@ -1,0 +1,146 @@
+<!--
+  av-block: per-class-table
+  Sortable per-class metric table with macro and micro avg footer rows.
+  Copy this file. Replace BLOCK_DATA at bottom. Done.
+
+  Data schema:
+    {
+      title: string,
+      labels: string[],                       // class names (rows)
+      columns: [{ key, label, color? }],      // metric columns
+      rows: { [label: string]: { [key]: number | null } },  // values
+      macroAvg?: { [key]: number },           // optional override; auto-computed if absent
+      microAvg?: { [key]: number },           // optional; if absent, footer row hidden
+      compare?: { columnA: string, columnB: string, deltaLabel?: string },  // diff column
+      sortBy?: string,                        // initial sort key (default: first col)
+      sortDir?: "desc" | "asc",
+      decimals?: number                       // default 1
+    }
+-->
+<style>
+  .avb-pct { font-family: 'Consolas','Menlo',monospace; background: #0f0f12; color: #e0e0e0; padding: 14px; border-radius: 8px; }
+  .avb-pct h3 { margin: 0 0 10px; font-size: 14px; color: #fff; font-weight: normal; }
+  .avb-pct table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .avb-pct th { padding: 6px 10px; text-align: right; color: #aaa; font-weight: normal; border-bottom: 1px solid #333; cursor: pointer; user-select: none; }
+  .avb-pct th:first-child { text-align: left; }
+  .avb-pct th:hover { color: #fff; background: #1a1a22; }
+  .avb-pct th.sorted::after { content: " ▼"; color: #7eb8ff; font-size: 10px; }
+  .avb-pct th.sorted-asc::after { content: " ▲"; color: #7eb8ff; font-size: 10px; }
+  .avb-pct td { padding: 4px 10px; text-align: right; border-bottom: 1px solid #1a1a22; }
+  .avb-pct td:first-child { text-align: left; color: #ccc; }
+  .avb-pct tr.macro td, .avb-pct tr.micro td { background: #1a1a22; font-weight: bold; color: #fff; border-top: 1px solid #444; }
+  .avb-pct tr.macro td:first-child, .avb-pct tr.micro td:first-child { color: #7eb8ff; }
+  .avb-pct .delta-pos { color: #6ee7b7; }
+  .avb-pct .delta-neg { color: #fca5a5; }
+  .avb-pct .delta-zero { color: #555; }
+  .avb-pct .nan { color: #444; }
+</style>
+
+<div class="avb-pct" id="avb-pct-root"></div>
+
+<script>
+(function(){
+  function fmt(v, decimals) {
+    if (v === null || v === undefined || (typeof v === 'number' && isNaN(v))) return '<span class="nan">-</span>';
+    return Number(v).toFixed(decimals);
+  }
+  function macroOf(rows, labels, key) {
+    const vs = labels.map(L => rows[L]?.[key]).filter(v => typeof v === 'number' && !isNaN(v));
+    return vs.length ? vs.reduce((a,b)=>a+b,0)/vs.length : null;
+  }
+  function delta(a, b) {
+    if (typeof a !== 'number' || typeof b !== 'number') return null;
+    return a - b;
+  }
+  function deltaCell(d, decimals) {
+    if (d === null) return '<span class="nan">-</span>';
+    const cls = d > 0.05 ? 'delta-pos' : d < -0.05 ? 'delta-neg' : 'delta-zero';
+    const sign = d > 0 ? '+' : '';
+    return `<span class="${cls}">${sign}${d.toFixed(decimals)}</span>`;
+  }
+
+  function render(data, container) {
+    const decimals = data.decimals ?? 1;
+    let sortKey = data.sortBy || data.columns[0]?.key;
+    let sortDir = data.sortDir || 'desc';
+    const cmpCol = data.compare;
+
+    function sortedLabels() {
+      const labs = [...data.labels];
+      labs.sort((a,b) => {
+        if (sortKey === '__label__') return sortDir === 'desc' ? b.localeCompare(a) : a.localeCompare(b);
+        const va = data.rows[a]?.[sortKey], vb = data.rows[b]?.[sortKey];
+        if (typeof va !== 'number') return 1;
+        if (typeof vb !== 'number') return -1;
+        return sortDir === 'desc' ? vb - va : va - vb;
+      });
+      return labs;
+    }
+
+    function build() {
+      const labs = sortedLabels();
+      const cols = data.columns;
+      const headRow = `<tr>
+        <th data-k="__label__" class="${sortKey==='__label__'?(sortDir==='asc'?'sorted-asc':'sorted'):''}">label</th>
+        ${cols.map(c => `<th data-k="${c.key}" style="${c.color?`color:${c.color}`:''}" class="${sortKey===c.key?(sortDir==='asc'?'sorted-asc':'sorted'):''}">${c.label}</th>`).join('')}
+        ${cmpCol ? `<th>${cmpCol.deltaLabel || `Δ(${cmpCol.columnA}-${cmpCol.columnB})`}</th>` : ''}
+      </tr>`;
+      const bodyRows = labs.map(L => {
+        const r = data.rows[L] || {};
+        const cells = cols.map(c => `<td>${fmt(r[c.key], decimals)}</td>`).join('');
+        const dCell = cmpCol ? `<td>${deltaCell(delta(r[cmpCol.columnA], r[cmpCol.columnB]), decimals)}</td>` : '';
+        return `<tr><td>${L}</td>${cells}${dCell}</tr>`;
+      }).join('');
+      const macro = data.macroAvg || Object.fromEntries(cols.map(c => [c.key, macroOf(data.rows, data.labels, c.key)]));
+      const macroD = cmpCol ? deltaCell(delta(macro[cmpCol.columnA], macro[cmpCol.columnB]), decimals) : '';
+      const macroRow = `<tr class="macro"><td>Macro avg</td>${cols.map(c=>`<td>${fmt(macro[c.key],decimals)}</td>`).join('')}${cmpCol?`<td>${macroD}</td>`:''}</tr>`;
+      const microRow = data.microAvg ? `<tr class="micro"><td>Micro F1 (official)</td>${cols.map(c=>`<td>${fmt(data.microAvg[c.key],decimals)}</td>`).join('')}${cmpCol?`<td>${deltaCell(delta(data.microAvg[cmpCol.columnA], data.microAvg[cmpCol.columnB]), decimals)}</td>`:''}</tr>` : '';
+      container.innerHTML = `${data.title?`<h3>${data.title}</h3>`:''}<table>${headRow}${bodyRows}${macroRow}${microRow}</table>`;
+      container.querySelectorAll('th[data-k]').forEach(th => {
+        th.addEventListener('click', () => {
+          const k = th.dataset.k;
+          if (sortKey === k) sortDir = sortDir === 'desc' ? 'asc' : 'desc';
+          else { sortKey = k; sortDir = 'desc'; }
+          build();
+        });
+      });
+    }
+    build();
+  }
+
+  window.avbPerClassTable = function(data, target) {
+    const el = typeof target === 'string' ? document.getElementById(target) : (target || document.getElementById('avb-pct-root'));
+    render(data, el);
+  };
+  if (typeof BLOCK_DATA !== 'undefined') window.avbPerClassTable(BLOCK_DATA);
+})();
+</script>
+
+<script>
+  // Example data — replace with yours.
+  const BLOCK_DATA = {
+    title: "Per-class F1 — baseline vs new (sorted by F_seg_av)",
+    labels: ["Speech", "Cat", "Dog", "Helicopter", "Cello"],
+    columns: [
+      { key: "A_base", label: "A_base", color: "#fca5a5" },
+      { key: "A_new",  label: "A_new",  color: "#6ee7b7" },
+      { key: "V_base", label: "V_base" },
+      { key: "V_new",  label: "V_new" },
+      { key: "AV_base",label: "AV_base"},
+      { key: "AV_new", label: "AV_new" }
+    ],
+    rows: {
+      "Speech":     { A_base: 42.7, A_new: 43.7, V_base: 5.7,  V_new: 5.7,  AV_base: 2.3, AV_new: 1.5 },
+      "Cat":        { A_base: 32.7, A_new: 34.1, V_base: 77.3, V_new: 73.8, AV_base: 39.2, AV_new: 37.9 },
+      "Dog":        { A_base: 59.9, A_new: 62.2, V_base: 65.7, V_new: 67.7, AV_base: 54.2, AV_new: 53.6 },
+      "Helicopter": { A_base: 79.9, A_new: 79.1, V_base: 76.5, V_new: 76.4, AV_base: 69.8, AV_new: 71.9 },
+      "Cello":      { A_base: 47.0, A_new: 46.6, V_base: 76.8, V_new: 76.1, AV_base: 39.2, AV_new: 45.3 }
+    },
+    microAvg: { A_base: 44.3, A_new: 43.3, V_base: 50.4, V_new: 50.0, AV_base: 54.7, AV_new: 54.2 },
+    compare: { columnA: "AV_new", columnB: "AV_base", deltaLabel: "ΔAV" },
+    sortBy: "AV_new",
+    sortDir: "desc",
+    decimals: 1
+  };
+  if (window.avbPerClassTable) window.avbPerClassTable(BLOCK_DATA);
+</script>

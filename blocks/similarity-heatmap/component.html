@@ -1,0 +1,108 @@
+<!--
+  av-block: similarity-heatmap
+  Per-(label × second) similarity grid, color-coded with optional threshold highlight.
+  Useful for: CLAP/CLIP raw cosine, normalized similarity, A_Sim/A_Thr inspection.
+
+  Data schema:
+    {
+      title?: string,
+      labels: string[],         // rows
+      seconds: number[],        // columns (e.g. [0..9])
+      values: number[][],       // [labels.length][seconds.length]
+      threshold?: number,       // values >= this get bold + highlight
+      thresholdMatrix?: number[][],  // optional per-cell threshold (overrides scalar)
+      colorScale?: "viridis"|"redgreen"|"mono",   // default mono
+      vmin?: number, vmax?: number,    // for color scale; default auto
+      decimals?: number,        // default 3
+      cellSize?: number         // px, default 56
+    }
+-->
+<style>
+  .avb-hm { font-family: 'Consolas','Menlo',monospace; background: #0f0f12; color: #e0e0e0; padding: 14px; border-radius: 8px; overflow-x: auto; }
+  .avb-hm h3 { margin: 0 0 10px; font-size: 14px; color: #fff; font-weight: normal; }
+  .avb-hm table { border-collapse: collapse; }
+  .avb-hm th, .avb-hm td { padding: 4px 8px; text-align: center; font-size: 11px; border: 1px solid #1a1a22; min-width: 56px; }
+  .avb-hm th { color: #888; font-weight: normal; }
+  .avb-hm th:first-child, .avb-hm td:first-child { text-align: left; color: #ccc; min-width: 160px; position: sticky; left: 0; background: #0f0f12; }
+  .avb-hm .above { font-weight: bold; color: #fff; box-shadow: inset 0 0 0 2px #6ee7b7; }
+  .avb-hm .row-max { text-decoration: underline; }
+  .avb-hm .nan { color: #333; }
+</style>
+
+<div class="avb-hm" id="avb-hm-root"></div>
+
+<script>
+(function(){
+  function lerpColor(t, scale) {
+    t = Math.max(0, Math.min(1, t));
+    if (scale === 'redgreen') {
+      const r = Math.round(255 * (1 - t)), g = Math.round(255 * t);
+      return `rgb(${r},${g},0)`;
+    } else if (scale === 'viridis') {
+      // approximate viridis (purple → teal → yellow)
+      const stops = [[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]];
+      const i = Math.min(stops.length-2, Math.floor(t * (stops.length-1)));
+      const f = t*(stops.length-1) - i;
+      const c = stops[i].map((v,k) => Math.round(v + (stops[i+1][k]-v)*f));
+      return `rgb(${c[0]},${c[1]},${c[2]})`;
+    }
+    // mono: dark blue → bright
+    const v = Math.round(20 + 100*t);
+    const b = Math.round(40 + 180*t);
+    return `rgb(${v},${v},${b})`;
+  }
+
+  function render(data, container) {
+    const decimals = data.decimals ?? 3;
+    const cellSize = data.cellSize ?? 56;
+    const scale = data.colorScale || 'mono';
+    const flat = data.values.flat().filter(v => typeof v === 'number' && !isNaN(v));
+    const vmin = data.vmin ?? Math.min(...flat);
+    const vmax = data.vmax ?? Math.max(...flat);
+    const range = (vmax - vmin) || 1;
+
+    const head = `<tr><th>label \\ sec</th>${data.seconds.map(s => `<th>${s}s</th>`).join('')}</tr>`;
+    const rows = data.labels.map((L, i) => {
+      const row = data.values[i] || [];
+      const rowMax = Math.max(...row.filter(v => typeof v === 'number' && !isNaN(v)));
+      const cells = row.map((v, j) => {
+        if (typeof v !== 'number' || isNaN(v)) return `<td class="nan">-</td>`;
+        const thr = data.thresholdMatrix ? data.thresholdMatrix[i]?.[j] : data.threshold;
+        const above = (typeof thr === 'number') && v >= thr;
+        const isMax = v === rowMax;
+        const t = (v - vmin) / range;
+        const bg = lerpColor(t, scale);
+        const cls = (above ? 'above' : '') + (isMax ? ' row-max' : '');
+        return `<td class="${cls.trim()}" style="background:${bg};min-width:${cellSize}px" title="row=${L} sec=${data.seconds[j]} v=${v.toFixed(decimals)}${typeof thr==='number'?` thr=${thr.toFixed(decimals)}`:''}">${v.toFixed(decimals)}</td>`;
+      }).join('');
+      return `<tr><td>${L}</td>${cells}</tr>`;
+    }).join('');
+
+    container.innerHTML = `${data.title?`<h3>${data.title}</h3>`:''}<table>${head}${rows}</table>`;
+  }
+
+  window.avbSimilarityHeatmap = function(data, target) {
+    const el = typeof target === 'string' ? document.getElementById(target) : (target || document.getElementById('avb-hm-root'));
+    render(data, el);
+  };
+  if (typeof BLOCK_DATA !== 'undefined') window.avbSimilarityHeatmap(BLOCK_DATA);
+})();
+</script>
+
+<script>
+  // Example: CLAP per-second cosine for 3 prompts on one video
+  const BLOCK_DATA = {
+    title: "CLAP raw cosine — 3 baby-related prompts × 10 seconds",
+    labels: ["This is a sound of baby cry", "This is a sound of baby laughter", "This is a sound of baby"],
+    seconds: [0,1,2,3,4,5,6,7,8,9],
+    values: [
+      [0.430, 0.273, 0.293, 0.379, 0.580, 0.498, 0.470, 0.615, 0.587, 0.307],
+      [0.236, 0.327, 0.179, 0.187, 0.408, 0.411, 0.394, 0.371, 0.365, 0.099],
+      [0.333, 0.304, 0.279, 0.304, 0.566, 0.426, 0.404, 0.505, 0.454, 0.241]
+    ],
+    threshold: 0.5,
+    colorScale: "mono",
+    decimals: 3
+  };
+  if (window.avbSimilarityHeatmap) window.avbSimilarityHeatmap(BLOCK_DATA);
+</script>
