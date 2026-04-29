@@ -11,7 +11,8 @@ import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const BASE = process.env.AVB_BASE || 'https://raw.githubusercontent.com/jaemojeong/av-blocks/main';
+// Use github.com/raw/ redirect URL (always works, no CDN propagation delay)
+const BASE = process.env.AVB_BASE || 'https://github.com/JaemoJeong/av-blocks/raw/main';
 const BLOCKS = ['frame-strip-player', 'per-class-table', 'similarity-heatmap', 'prediction-chips', 'gt-modality-badges'];
 
 function fetch(url) {
