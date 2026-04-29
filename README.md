@@ -1,3 +1,5 @@
+![npm](https://img.shields.io/npm/v/av-blocks) ![downloads](https://img.shields.io/npm/dm/av-blocks) ![license](https://img.shields.io/npm/l/av-blocks)
+
 # av-blocks
 
 Copy-paste UI blocks for **audio-visual model inspection** — built for ML researchers and AI agents.
